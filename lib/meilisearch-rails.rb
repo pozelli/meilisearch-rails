@@ -292,7 +292,7 @@ module Meilisearch
         @raise_on_failure = raise_on_failure.nil? || raise_on_failure
 
         SafeIndex.log_or_throw(nil, @raise_on_failure) do
-          client.create_index(index_uid, { primary_key: primary_key })
+          create_index_unless_exists(client, index_uid, primary_key)
         end
 
         @index = client.index(index_uid)
@@ -360,6 +360,18 @@ module Meilisearch
           # empty answer
           { 'error' => e }
         end
+      end
+
+      private
+
+      # Creating an index that already exists enqueues a task that fails in
+      # Meilisearch, so every new process would add one failed task per model.
+      def create_index_unless_exists(client, index_uid, primary_key)
+        client.fetch_index(index_uid)
+      rescue ::Meilisearch::ApiError => e
+        raise e unless e.code == 'index_not_found'
+
+        client.create_index(index_uid, { primary_key: primary_key })
       end
     end
 
